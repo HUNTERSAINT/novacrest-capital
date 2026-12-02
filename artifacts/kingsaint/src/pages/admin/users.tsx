@@ -24,6 +24,7 @@ export default function AdminUsers() {
   const { token } = useAuth();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [reload, setReload] = useState(0);
   const [data, setData] = useState<UsersResponse>({ users: [], total: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,7 +52,7 @@ export default function AdminUsers() {
       })
       .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
     return () => controller.abort();
-  }, [token, page, search]);
+  }, [token, page, search, reload]);
 
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
@@ -80,7 +81,7 @@ export default function AdminUsers() {
           ) : error ? (
             <div className="text-center py-10 space-y-3">
               <p className="text-sm text-red-400">{error}</p>
-              <Button variant="outline" onClick={() => setPage(current => current)} className="border-white/10 text-white"><RefreshCw className="w-4 h-4 mr-2" /> Retry</Button>
+              <Button variant="outline" onClick={() => setReload(current => current + 1)} className="border-white/10 text-white"><RefreshCw className="w-4 h-4 mr-2" /> Retry</Button>
             </div>
           ) : data.users.length === 0 ? (
             <div className="text-center py-12"><Users className="w-12 h-12 text-primary/30 mx-auto mb-4" /><p className="text-muted-foreground">{search.trim() ? "No members match your search." : "No members found."}</p></div>
