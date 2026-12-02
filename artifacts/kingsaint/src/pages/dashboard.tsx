@@ -64,7 +64,7 @@ export default function Dashboard() {
               <CardDescription className="text-muted-foreground flex items-center gap-2">
                 <Wallet className="w-4 h-4 text-primary" /> Total Balance
               </CardDescription>
-              {weakSignalInvestments.length > 0 && (
+              {(dashboard.slowSignalActive || weakSignalInvestments.length > 0) && (
                 <div role="alert" className="relative isolate mt-3 mb-3 overflow-hidden rounded-xl border border-orange-500/60 bg-gradient-to-br from-[#3b1c08] via-[#241207] to-[#120a06] p-4 text-orange-50 shadow-[0_12px_38px_rgba(249,115,22,0.18)] md:p-5">
                   <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full border border-orange-400/10">
                     <div className="absolute inset-4 rounded-full border border-orange-400/15">
@@ -83,11 +83,11 @@ export default function Dashboard() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-orange-300/80">Investment status alert</span>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-400/25 bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-200">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-orange-400" /> Action requiorange
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-orange-400" /> Action required
                         </span>
                       </div>
                       <p className="mt-1 text-xl font-black leading-tight tracking-wide text-white md:text-2xl">WEAK SIGNAL <span className="text-orange-300">MODE</span></p>
-                      <p className="mt-2 max-w-xl text-sm leading-relaxed text-orange-100/85">Weak Signal Mode is enabled for one or more of your investments. This may affect the applicable maturity date. For details about the reason and expected timeline, please contact our support team.</p>
+                      <p className="mt-2 max-w-xl text-sm leading-relaxed text-orange-100/85">Weak Signal Mode is currently enabled on your account. This may affect the applicable maturity date of eligible investments. For details about the reason and expected timeline, please contact our support team.</p>
                       <div className="mt-3 flex flex-wrap gap-2">
                         {weakSignalInvestments.map((investment) => (
                           <span key={investment.id} className="inline-flex items-center rounded-md border border-orange-300/20 bg-black/20 px-2.5 py-1 text-xs font-semibold text-orange-100">
