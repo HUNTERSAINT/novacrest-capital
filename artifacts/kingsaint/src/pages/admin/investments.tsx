@@ -152,7 +152,7 @@ export default function AdminInvestments() {
               <tr>
                 <th className="text-left p-3">Investor</th><th className="text-left p-3">Plan</th>
                 <th className="text-right p-3">Amount</th><th className="text-left p-3">Started</th>
-                <th className="text-left p-3">Matures</th><th className="text-left p-3">Status</th><th className="text-left p-3">Update maturity date & time</th><th className="text-left p-3">Slow Signal Status</th>
+                <th className="text-left p-3">Matures</th><th className="text-left p-3">Status</th><th className="text-left p-3">Update maturity date & time</th><th className="text-left p-3">Weak Signal Status</th>
               </tr>
             </thead>
             <tbody>
