@@ -37,7 +37,7 @@ const UpdateBody = z.object({
 
 router.patch("/admin/market-conditions/:mode", requireAdmin, async (req, res): Promise<void> => {
   const mode = req.params.mode;
-  if (mode !== "high-volatility" && mode !== "slow-signal") {
+  if (mode !== "high-volatility") {
     res.status(404).json({ error: "Unknown market condition mode." });
     return;
   }
@@ -48,9 +48,7 @@ router.patch("/admin/market-conditions/:mode", requireAdmin, async (req, res): P
   }
 
   await readOrCreateSettings();
-  const field = mode === "high-volatility"
-    ? { highVolatilityEnabled: parsed.data.enabled, updatedBy: req.userId!, updatedAt: new Date() }
-    : { slowSignalEnabled: parsed.data.enabled, updatedBy: req.userId!, updatedAt: new Date() };
+  const field = { highVolatilityEnabled: parsed.data.enabled, updatedBy: req.userId!, updatedAt: new Date() };
 
   const [updated] = await db.update(marketConditionsTable)
     .set(field)
