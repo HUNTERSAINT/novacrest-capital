@@ -59,6 +59,175 @@ router.get("/admin/investments", requireAdmin, async (_req, res): Promise<void> 
   });
 });
 
+
+/**
+ * Account-scoped Slow Signal Mode. The user flag is independent of investment
+ * rows so admins can enable it even when the selected user has no investments.
+ * Each eligible active investment keeps its own original maturity for reversal.
+ */
+router.post("/admin/users/:userId/slow-signal", requireAdmin, async (req, res): Promise<void> => {
+  const userId = Number(req.params.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    res.status(400).json({ error: "Invalid user ID" });
+    return;
+  }
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (user.slowSignalActive) {
+    res.status(409).json({ error: "Slow Signal Mode is already active for this user." });
+    return;
+  }
+
+  const activeInvestments = await db.select().from(investmentsTable)
+    .where(and(eq(investmentsTable.userId, userId), eq(investmentsTable.status, "active")));
+  if (activeInvestments.some(i => i.slowSignalActive || i.slowSignalApplied)) {
+    res.status(409).json({ error: "One or more active investments already have a Slow Signal extension. Resolve those first." });
+    return;
+  }
+
+  const now = new Date();
+  const updates: Array<{ id: number; planName: string; oldDate: string; newDate: string; days: number }> = [];
+  for (const investment of activeInvestments) {
+    const oldDate = investment.endDate;
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(oldDate);
+    const parsedDate = new Date(dateOnly ? oldDate + "T00:00:00.000Z" : oldDate);
+    if (Number.isNaN(parsedDate.getTime())) {
+      res.status(409).json({ error: `Investment #${investment.id} has an invalid maturity date.` });
+      return;
+    }
+    // Do not move an already matured investment, even if its status is stale.
+    if (parsedDate.getTime() <= now.getTime()) continue;
+    const days = randomInt(10, 15);
+    const extended = new Date(parsedDate.getTime() + days * 86400000);
+    updates.push({
+      id: investment.id,
+      planName: investment.planName,
+      oldDate,
+      newDate: dateOnly ? extended.toISOString().slice(0, 10) : extended.toISOString(),
+      days,
+    });
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(usersTable).set({
+        slowSignalActive: true,
+        slowSignalAppliedAt: now,
+        slowSignalAdminId: req.userId!,
+      }).where(and(eq(usersTable.id, userId), eq(usersTable.slowSignalActive, false))).returning({ id: usersTable.id });
+      if (!claimed) throw new Error("Slow Signal Mode changed while this request was being processed. Refresh and retry.");
+
+      for (const item of updates) {
+        const [changed] = await tx.update(investmentsTable).set({
+          endDate: item.newDate,
+          slowSignalApplied: true,
+          slowSignalActive: true,
+          slowSignalDays: item.days,
+          slowSignalOriginalEndDate: item.oldDate,
+          slowSignalAppliedAt: now,
+          slowSignalAdminId: req.userId!,
+          slowSignalReason: "Account-level Slow Signal Mode",
+        }).where(and(
+          eq(investmentsTable.id, item.id),
+          eq(investmentsTable.userId, userId),
+          eq(investmentsTable.status, "active"),
+          eq(investmentsTable.slowSignalApplied, false),
+          eq(investmentsTable.endDate, item.oldDate),
+        )).returning({ id: investmentsTable.id });
+        if (!changed) throw new Error(`Investment #${item.id} changed during processing. No changes were saved.`);
+      }
+    });
+  } catch (error) {
+    res.status(409).json({ error: error instanceof Error ? error.message : "Could not apply Slow Signal Mode." });
+    return;
+  }
+
+  const detail = updates.length
+    ? updates.map(i => `${i.planName} (#${i.id}): ${i.oldDate} → ${i.newDate} (+${i.days} days)`).join("; ")
+    : "No eligible active investments were found; account-level mode is active.";
+  const message = updates.length
+    ? `Slow Signal Mode has been enabled for your account. ${updates.length} active investment(s) have had their maturity dates extended by 10–14 days. ${detail} Please contact support if you need assistance.`
+    : "Slow Signal Mode has been enabled for your account. There are currently no eligible active investments to extend.";
+  await createNotification({ userId, type: "investment_slow_signal", title: "Slow Signal Mode enabled", message });
+  await notifyUserPush(userId, "Slow Signal Mode enabled", message);
+  await notifyUserEmail(userId, "Slow Signal Mode enabled", message);
+  await notifyAdmins({
+    type: "admin_slow_signal_applied",
+    title: "Slow Signal Mode enabled for user",
+    message: `Admin #${req.userId} enabled Slow Signal Mode for user #${userId}; ${updates.length} active investment(s) extended. ${detail}`,
+  });
+
+  res.json({ userId, slowSignalActive: true, investmentsExtended: updates.length, investments: updates });
+});
+
+router.post("/admin/users/:userId/slow-signal/off", requireAdmin, async (req, res): Promise<void> => {
+  const userId = Number(req.params.userId);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    res.status(400).json({ error: "Invalid user ID" });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  if (!user.slowSignalActive) {
+    res.status(409).json({ error: "Slow Signal Mode is not active for this user." });
+    return;
+  }
+
+  const activeInvestments = await db.select().from(investmentsTable)
+    .where(and(eq(investmentsTable.userId, userId), eq(investmentsTable.status, "active"), eq(investmentsTable.slowSignalActive, true)));
+  const restored: Array<{ id: number; planName: string; originalEndDate: string }> = [];
+
+  try {
+    await db.transaction(async (tx) => {
+      for (const investment of activeInvestments) {
+        if (!investment.slowSignalOriginalEndDate) continue;
+        const [changed] = await tx.update(investmentsTable).set({
+          endDate: investment.slowSignalOriginalEndDate,
+          slowSignalActive: false,
+        }).where(and(
+          eq(investmentsTable.id, investment.id),
+          eq(investmentsTable.userId, userId),
+          eq(investmentsTable.status, "active"),
+          eq(investmentsTable.slowSignalActive, true),
+          eq(investmentsTable.endDate, investment.endDate),
+        )).returning({ id: investmentsTable.id });
+        if (!changed) throw new Error(`Investment #${investment.id} changed during processing. No changes were saved.`);
+        restored.push({ id: investment.id, planName: investment.planName, originalEndDate: investment.slowSignalOriginalEndDate });
+      }
+      const [disabled] = await tx.update(usersTable).set({
+        slowSignalActive: false,
+        slowSignalAppliedAt: null,
+        slowSignalAdminId: null,
+      }).where(and(eq(usersTable.id, userId), eq(usersTable.slowSignalActive, true))).returning({ id: usersTable.id });
+      if (!disabled) throw new Error("User Slow Signal Mode changed during processing. Refresh and retry.");
+    });
+  } catch (error) {
+    res.status(409).json({ error: error instanceof Error ? error.message : "Could not disable Slow Signal Mode." });
+    return;
+  }
+
+  const message = restored.length
+    ? `Slow Signal Mode has been turned off. The original maturity dates have been restored for ${restored.length} active investment(s): ${restored.map(i => `${i.planName} (#${i.id}): ${i.originalEndDate}`).join("; ")}.`
+    : "Slow Signal Mode has been turned off for your account.";
+  await createNotification({ userId, type: "investment_slow_signal", title: "Slow Signal Mode turned off", message });
+  await notifyUserPush(userId, "Slow Signal Mode turned off", message);
+  await notifyUserEmail(userId, "Slow Signal Mode turned off", message);
+  await notifyAdmins({
+    type: "admin_slow_signal_disabled",
+    title: "Slow Signal Mode turned off",
+    message: `Admin #${req.userId} disabled Slow Signal Mode for user #${userId}; restored ${restored.length} active investment(s).`,
+  });
+
+  res.json({ userId, slowSignalActive: false, investmentsRestored: restored.length, investments: restored });
+});
+
 const MaturityUpdate = z.object({
   endDate: z.string().min(10).refine((value) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
