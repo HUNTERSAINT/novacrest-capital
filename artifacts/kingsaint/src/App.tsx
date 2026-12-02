@@ -37,6 +37,7 @@ import AdminCopyTrading from '@/pages/admin/copy-trading';
 import AdminChat from '@/pages/admin/chat';
 import AdminEmail from '@/pages/admin/email';
 import AdminInvestments from '@/pages/admin/investments';
+import AdminMarketConditions from '@/pages/admin/market-conditions';
 import NotFound from '@/pages/not-found';
 
 const queryClient = new QueryClient();
