@@ -24,6 +24,9 @@ export const usersTable = pgTable("users", {
   highMarketVolatilityAppliedAt: timestamp("high_market_volatility_applied_at", { withTimezone: true }),
   highMarketVolatilityDeadline: timestamp("high_market_volatility_deadline", { withTimezone: true }),
   highMarketVolatilityAdminId: integer("high_market_volatility_admin_id"),
+  slowSignalActive: boolean("slow_signal_active").notNull().default(false),
+  slowSignalAppliedAt: timestamp("slow_signal_applied_at", { withTimezone: true }),
+  slowSignalAdminId: integer("slow_signal_admin_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
