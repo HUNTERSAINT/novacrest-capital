@@ -24,6 +24,7 @@ import {
   MessageSquare,
   Mail,
   UserCheck,
+  Activity,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { NotificationBell } from "@/components/NotificationBell";
