@@ -19,6 +19,7 @@ import chatRouter from "./chat";
 import emailRouter from "./email";
 import pushTokensRouter from "./push-tokens";
 import inboundEmailRouter from "./inbound-email";
+import marketConditionsRouter from "./market-conditions";
 
 const router: IRouter = Router();
 
