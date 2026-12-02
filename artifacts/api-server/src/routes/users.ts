@@ -130,6 +130,8 @@ router.get("/users/dashboard", requireAuth, async (req, res): Promise<void> => {
     investmentGrowth: growthPoints,
     highMarketVolatilityActive: Boolean(user.highMarketVolatilityActive),
     highMarketVolatilityDeadline: user.highMarketVolatilityDeadline?.toISOString() ?? null,
+    slowSignalActive: Boolean(user.slowSignalActive),
+    slowSignalAppliedAt: user.slowSignalAppliedAt?.toISOString() ?? null,
   }));
 });
 
