@@ -100,7 +100,7 @@ export default function AdminMarketConditions() {
         <div>
           <div className="mb-2 flex items-center gap-2 text-primary"><Activity className="h-4 w-4" /><span className="text-xs font-semibold uppercase tracking-[0.2em]">Platform controls</span></div>
           <h1 className="text-3xl font-serif text-white">Market Conditions</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Manage platform-wide High Volatility. Slow Signal is controlled separately for each selected user from their admin profile.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Manage platform-wide High Volatility. Weak Signal is controlled separately for each selected user from their admin profile.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading || saving !== null} className="border-white/15">
           <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
@@ -119,7 +119,7 @@ export default function AdminMarketConditions() {
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <div className="space-y-1">
                 <p className="text-sm font-medium text-white">How these switches work</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">High Volatility is a platform-wide condition. Slow Signal is enabled from an individual user profile and extends only that user’s eligible active investments by 10–14 days. Turning it off restores their original maturity dates.</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">High Volatility is a platform-wide condition. Weak Signal is enabled from an individual user profile and extends only that user’s eligible active investments by 10–14 days. Turning it off restores their original maturity dates.</p>
               </div>
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Last updated: {new Date(settings.updatedAt).toLocaleString()}{settings.updatedBy ? ` · Admin #${settings.updatedBy}` : ""}</p>
