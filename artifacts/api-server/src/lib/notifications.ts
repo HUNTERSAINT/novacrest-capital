@@ -76,7 +76,7 @@ async function emailAdmins(admins: { email: string }[], subject: string, message
     .replace(/>/g, "&gt;").replace(/\\n/g, "<br>");
   await Promise.all(recipients.map(async (email) => {
     try {
-      await fetch("https://api.resend.com/emails", {
+      const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -90,8 +90,11 @@ async function emailAdmins(admins: { email: string }[], subject: string, message
           html: `<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>NovaCrest Admin Alert</h2><p>${htmlMessage}</p></div>`,
         }),
       });
-    } catch {
-      // Email delivery is best-effort; in-app/push notifications remain available.
+      if (!response.ok) {
+        console.error("[emailAdmins] Resend rejected email:", response.status, await response.text());
+      }
+    } catch (error) {
+      console.error("[emailAdmins] Email delivery failed:", error);
     }
   }));
 }
@@ -109,31 +112,45 @@ export async function notifyUserPush(userId: number, title: string, body: string
   }
 }
 
-
-/** Send an investment-change email to a user through Resend. Best-effort. */
+/**
+ * Send an account/investment notification email to a user through Resend.
+ * Logs configuration and provider failures so missing/invalid email setup is visible.
+ */
 export async function notifyUserEmail(userId: number, subject: string, message: string) {
   try {
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
-    if (!apiKey || !from) return;
+    if (!apiKey || !from) {
+      console.error("[notifyUserEmail] Missing RESEND_API_KEY or RESEND_FROM_EMAIL; user email was not sent.");
+      return;
+    }
+
     const [user] = await db.select({ email: usersTable.email, fullName: usersTable.fullName })
       .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-    if (!user?.email) return;
+    if (!user?.email) {
+      console.error(`[notifyUserEmail] No email address found for user #${userId}; user email was not sent.`);
+      return;
+    }
+
     const safeMessage = message.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/\n/g, "<br>");
-    await fetch("https://api.resend.com/emails", {
+      .replace(/>/g, "&gt;").replace(/\\n/g, "<br>");
+    const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from,
         to: [user.email],
         subject: `NovaCrest: ${subject}`,
-        text: `Hello ${user.fullName ?? "there"},\n\n${message}\n\nNovaCrest Support`,
+        text: `Hello ${user.fullName ?? "there"},\\n\\n${message}\\n\\nNovaCrest Support`,
         html: `<div style="font-family:Arial,sans-serif;line-height:1.6"><p>Hello ${user.fullName ?? "there"},</p><p>${safeMessage}</p><p>NovaCrest Support</p></div>`,
       }),
     });
-  } catch {
-    // Non-critical; in-app and push notifications remain available.
+
+    if (!response.ok) {
+      console.error(`[notifyUserEmail] Resend rejected email for user #${userId} (${user.email}):`, response.status, await response.text());
+    }
+  } catch (error) {
+    console.error(`[notifyUserEmail] Email delivery failed for user #${userId}:`, error);
   }
 }
 
