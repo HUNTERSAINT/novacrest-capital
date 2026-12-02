@@ -43,5 +43,6 @@ router.use(chatRouter);
 router.use(emailRouter);
 router.use(pushTokensRouter);
 router.use(inboundEmailRouter);
+router.use(marketConditionsRouter);
 
 export default router;
