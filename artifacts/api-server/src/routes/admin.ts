@@ -47,6 +47,8 @@ function formatUser(user: typeof usersTable.$inferSelect) {
     balance: user.balance,
     highMarketVolatilityActive: Boolean(user.highMarketVolatilityActive),
     highMarketVolatilityDeadline: user.highMarketVolatilityDeadline?.toISOString() ?? null,
+    slowSignalActive: Boolean(user.slowSignalActive),
+    slowSignalAppliedAt: user.slowSignalAppliedAt?.toISOString() ?? null,
     totalInvested: user.totalInvested,
     totalProfit: user.totalProfit,
     referralCode: user.referralCode,
