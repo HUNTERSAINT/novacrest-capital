@@ -87,21 +87,21 @@ export default function AdminUserDetail() {
   const slowSignalMutation = useMutation({
     mutationFn: async (enable: boolean) => {
       const route = enable
-        ? `/api/admin/users/${userId}/slow-signal`
-        : `/api/admin/users/${userId}/slow-signal/off`;
+        ? `/api/admin/users/${userId}/weak-signal`
+        : `/api/admin/users/${userId}/weak-signal/off`;
       return customFetch<{ slowSignalActive: boolean; investmentsExtended?: number; investmentsRestored?: number }>(route, { method: "POST" });
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries();
       const count = result.investmentsExtended ?? result.investmentsRestored ?? 0;
       toast({
-        title: result.slowSignalActive ? "Slow Signal Mode enabled" : "Slow Signal Mode disabled",
+        title: result.slowSignalActive ? "Weak Signal Mode enabled" : "Weak Signal Mode disabled",
         description: result.slowSignalActive
           ? `${count} active investment(s) extended by 10–14 days.`
           : `${count} active investment(s) restored to their original maturity dates.`,
       });
     },
-    onError: (err: Error) => toast({ variant: "destructive", title: "Could not update Slow Signal Mode", description: err.message }),
+    onError: (err: Error) => toast({ variant: "destructive", title: "Could not update Weak Signal Mode", description: err.message }),
   });
 
   const creditMutation = useCreditUser({
@@ -282,11 +282,11 @@ export default function AdminUserDetail() {
         </Card>
 
 
-        {/* User-specific Slow Signal Mode */}
+        {/* User-specific Weak Signal Mode */}
         <Card className="bg-card border-amber-500/20 rounded-sm">
           <CardHeader>
             <CardTitle className="font-serif text-lg text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-amber-300" /> Slow Signal Mode
+              <TrendingUp className="w-5 h-5 text-amber-300" /> Weak Signal Mode
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -300,7 +300,7 @@ export default function AdminUserDetail() {
               disabled={slowSignalMutation.isPending}
               className={(user as any).slowSignalActive ? "w-full bg-white/5 text-amber-200 border border-amber-400/25 hover:bg-amber-500/10 rounded-sm" : "w-full bg-amber-500/10 text-amber-200 border border-amber-400/25 hover:bg-amber-500/20 rounded-sm"}
             >
-              {slowSignalMutation.isPending ? "Updating..." : (user as any).slowSignalActive ? "Turn off Slow Signal Mode" : "Enable Slow Signal Mode"}
+              {slowSignalMutation.isPending ? "Updating..." : (user as any).slowSignalActive ? "Turn off Weak Signal Mode" : "Enable Weak Signal Mode"}
             </Button>
           </CardContent>
         </Card>
