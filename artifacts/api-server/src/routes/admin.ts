@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, usersTable, transactionsTable, investmentsTable, plansTable, walletAddressesTable, notificationsTable, kycDocumentsTable, tradingSignalsTable, copyTradingStrategiesTable, userCopyTradingTable } from "@workspace/db";
-import { eq, count, sum, and, ilike, desc } from "drizzle-orm";
+import { eq, count, sum, and, or, ilike, desc } from "drizzle-orm";
 import { z } from "zod";
 import { requireAdmin } from "../middlewares/auth.js";
 import { createSession } from "../lib/sessions.js";
@@ -135,25 +135,31 @@ router.get("/admin/users", requireAdmin, async (req, res): Promise<void> => {
     return;
   }
 
-  const allUsers = await db.select().from(usersTable).orderBy(desc(usersTable.createdAt));
-
-  let filtered = allUsers;
-  if (query.data.status) {
-    filtered = filtered.filter(u => u.status === query.data.status);
-  }
-  if (query.data.search) {
-    const s = query.data.search.toLowerCase();
-    filtered = filtered.filter(u =>
-      u.email.toLowerCase().includes(s) || u.fullName.toLowerCase().includes(s)
-    );
-  }
-
-  const total = filtered.length;
   const offset = query.data.offset ?? 0;
   const limit = query.data.limit ?? 20;
-  const paginated = filtered.slice(offset, offset + limit);
+  const search = query.data.search?.trim();
+  const whereClause = and(
+    query.data.status ? eq(usersTable.status, query.data.status) : undefined,
+    search ? or(
+      ilike(usersTable.fullName, "%" + search + "%"),
+      ilike(usersTable.email, "%" + search + "%"),
+    ) : undefined,
+  );
 
-  res.json(GetAdminUsersResponse.parse({ users: paginated.map(formatUser), total }));
+  // Filter and paginate in PostgreSQL instead of loading every account into memory.
+  const [users, totalResult] = await Promise.all([
+    db.select().from(usersTable)
+      .where(whereClause)
+      .orderBy(desc(usersTable.createdAt), desc(usersTable.id))
+      .limit(limit)
+      .offset(offset),
+    db.select({ total: count() }).from(usersTable).where(whereClause),
+  ]);
+
+  res.json(GetAdminUsersResponse.parse({
+    users: users.map(formatUser),
+    total: totalResult[0]?.total ?? 0,
+  }));
 });
 
 router.get("/admin/users/:id", requireAdmin, async (req, res): Promise<void> => {
