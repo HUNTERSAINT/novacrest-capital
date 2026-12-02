@@ -5,20 +5,14 @@ import { z } from "zod";
 import { requireAdmin } from "../middlewares/auth.js";
 
 const router = Router();
-const DEFAULT_ROW = {
-  id: 1,
-  highVolatilityEnabled: false,
-  slowSignalEnabled: false,
-  updatedAt: new Date(),
-};
-
 async function readOrCreateSettings() {
   const [existing] = await db.select().from(marketConditionsTable).where(eq(marketConditionsTable.id, 1)).limit(1);
   if (existing) return existing;
-  const [created] = await db.insert(marketConditionsTable).values({ id: 1 }).onConflictDoNothing().returning();
-  if (created) return created;
-  const [afterRace] = await db.select().from(marketConditionsTable).where(eq(marketConditionsTable.id, 1)).limit(1);
-  return afterRace ?? DEFAULT_ROW;
+
+  await db.insert(marketConditionsTable).values({ id: 1 }).onConflictDoNothing();
+  const [created] = await db.select().from(marketConditionsTable).where(eq(marketConditionsTable.id, 1)).limit(1);
+  if (!created) throw new Error("Market condition settings row could not be initialized.");
+  return created;
 }
 
 function format(row: typeof marketConditionsTable.$inferSelect) {
