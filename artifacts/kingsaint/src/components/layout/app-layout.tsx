@@ -86,6 +86,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/admin/transactions", label: "Approvals", icon: CreditCard },
     { href: "/admin/plans", label: "Manage Plans", icon: Wallet },
     { href: "/admin/investments", label: "Investments & Investors", icon: TrendingUp },
+    { href: "/admin/market-conditions", label: "Market Conditions", icon: Activity },
     { href: "/admin/wallets", label: "Payment Wallets", icon: QrCode },
     { href: "/admin/kyc", label: "KYC Review", icon: ShieldCheck },
     { href: "/admin/signals", label: "Signals", icon: Zap },
