@@ -5,11 +5,10 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Activity, AlertTriangle, RefreshCw, ShieldAlert, Signal, Loader2 } from "lucide-react";
+import { Activity, AlertTriangle, RefreshCw, ShieldAlert, Loader2 } from "lucide-react";
 
 type Settings = {
   highVolatilityEnabled: boolean;
-  slowSignalEnabled: boolean;
   updatedAt: string;
   updatedBy: number | null;
 };
@@ -19,7 +18,7 @@ export default function AdminMarketConditions() {
   const { toast } = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<"high-volatility" | "slow-signal" | null>(null);
+  const [saving, setSaving] = useState<"high-volatility" | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -41,7 +40,7 @@ export default function AdminMarketConditions() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const toggle = async (mode: "high-volatility" | "slow-signal", enabled: boolean) => {
+  const toggle = async (mode: "high-volatility", enabled: boolean) => {
     if (!token) return;
     setSaving(mode);
     try {
@@ -53,7 +52,7 @@ export default function AdminMarketConditions() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not update setting.");
       setSettings(body);
-      toast({ title: enabled ? "Mode enabled" : "Mode disabled", description: mode === "slow-signal" ? "Slow Signal Mode is now " + (enabled ? "ON." : "OFF.") : "High Volatility Mode is now " + (enabled ? "ON." : "OFF.") });
+      toast({ title: enabled ? "Mode enabled" : "Mode disabled", description: "High Volatility Mode is now " + (enabled ? "ON." : "OFF.") });
     } catch (error) {
       toast({ variant: "destructive", title: "Update failed", description: error instanceof Error ? error.message : "Please try again." });
     } finally {
@@ -64,7 +63,7 @@ export default function AdminMarketConditions() {
   const ModeCard = ({
     title, description, enabled, mode, icon: Icon, tone,
   }: {
-    title: string; description: string; enabled: boolean; mode: "high-volatility" | "slow-signal";
+    title: string; description: string; enabled: boolean; mode: "high-volatility";
     icon: typeof Activity; tone: "danger" | "warning";
   }) => (
     <Card className="border-white/10 bg-white/[0.03]">
@@ -101,7 +100,7 @@ export default function AdminMarketConditions() {
         <div>
           <div className="mb-2 flex items-center gap-2 text-primary"><Activity className="h-4 w-4" /><span className="text-xs font-semibold uppercase tracking-[0.2em]">Platform controls</span></div>
           <h1 className="text-3xl font-serif text-white">Market Conditions</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Manage the two market-condition modes independently from one dedicated place.</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Manage platform-wide High Volatility. Slow Signal is controlled separately for each selected user from their admin profile.</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading || saving !== null} className="border-white/15">
           <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
@@ -112,16 +111,15 @@ export default function AdminMarketConditions() {
         <div className="flex items-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading market controls…</div>
       ) : settings ? (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4">
             <ModeCard title="High Volatility Mode" description="Turns the platform-wide high-volatility condition flag on or off. Existing per-account high-volatility notices remain independently managed." enabled={settings.highVolatilityEnabled} mode="high-volatility" icon={ShieldAlert} tone="danger" />
-            <ModeCard title="Slow Signal Mode" description="Turns the platform-wide slow-signal condition on or off. This switch is available even when no user has an investment; existing investment-specific maturity controls remain available separately." enabled={settings.slowSignalEnabled} mode="slow-signal" icon={Signal} tone="warning" />
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.02] p-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
               <div className="space-y-1">
                 <p className="text-sm font-medium text-white">How these switches work</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">Each switch saves its state to the database and does not require an active investment. Turning a platform-wide mode off does not reverse maturity extensions already applied to individual investments. Use the Investments & Investors page to manage those individual extensions.</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">High Volatility is a platform-wide condition. Slow Signal is enabled from an individual user profile and extends only that user’s eligible active investments by 10–14 days. Turning it off restores their original maturity dates.</p>
               </div>
             </div>
             <p className="mt-3 text-xs text-muted-foreground">Last updated: {new Date(settings.updatedAt).toLocaleString()}{settings.updatedBy ? ` · Admin #${settings.updatedBy}` : ""}</p>
