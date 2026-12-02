@@ -84,7 +84,7 @@ router.post("/admin/users/:userId/slow-signal", requireAdmin, async (req, res): 
 
   const activeInvestments = await db.select().from(investmentsTable)
     .where(and(eq(investmentsTable.userId, userId), eq(investmentsTable.status, "active")));
-  if (activeInvestments.some(i => i.slowSignalActive || i.slowSignalApplied)) {
+  if (activeInvestments.some(i => i.slowSignalActive)) {
     res.status(409).json({ error: "One or more active investments already have a Slow Signal extension. Resolve those first." });
     return;
   }
@@ -135,7 +135,7 @@ router.post("/admin/users/:userId/slow-signal", requireAdmin, async (req, res): 
           eq(investmentsTable.id, item.id),
           eq(investmentsTable.userId, userId),
           eq(investmentsTable.status, "active"),
-          eq(investmentsTable.slowSignalApplied, false),
+          eq(investmentsTable.slowSignalActive, false),
           eq(investmentsTable.endDate, item.oldDate),
         )).returning({ id: investmentsTable.id });
         if (!changed) throw new Error(`Investment #${item.id} changed during processing. No changes were saved.`);
