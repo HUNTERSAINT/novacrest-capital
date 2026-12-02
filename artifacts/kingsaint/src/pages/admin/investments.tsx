@@ -46,7 +46,6 @@ export default function AdminInvestments() {
   const [selectedPlan, setSelectedPlan] = useState<number | null>(null);
   const [dates, setDates] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
-  const [slowSignalSavingId, setSlowSignalSavingId] = useState<number | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -93,52 +92,6 @@ export default function AdminInvestments() {
   };
 
 
-  const applySlowSignal = async (row: InvestmentRow) => {
-    if (row.slowSignalApplied) return;
-    if (!window.confirm(`Apply Slow Signal Mode to investment #${row.id}? The system will add 10–14 days to its current maturity date and notify the user to contact support for the reason.`)) return;
-
-    setSlowSignalSavingId(row.id);
-    try {
-      const response = await fetch(`/api/admin/investments/${row.id}/slow-signal`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
-        body: JSON.stringify({}),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not apply Slow Signal Mode");
-      toast({
-        title: "Slow Signal Mode applied",
-        description: `Investment #${row.id} extended by ${result.slowSignalDays} days. New maturity: ${result.endDate}.`,
-      });
-      await load();
-    } catch (error) {
-      toast({ variant: "destructive", title: "Slow Signal Mode failed", description: error instanceof Error ? error.message : "Please try again." });
-    } finally {
-      setSlowSignalSavingId(null);
-    }
-  };
-
-  const turnOffSlowSignal = async (row: InvestmentRow) => {
-    if (!row.slowSignalActive) return;
-    if (!window.confirm(`Turn off Slow Signal Mode for investment #${row.id}? Its maturity date will be restored to the original date and the user will be notified.`)) return;
-
-    setSlowSignalSavingId(row.id);
-    try {
-      const response = await fetch(`/api/admin/investments/${row.id}/slow-signal/off`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
-        body: JSON.stringify({}),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not turn off Slow Signal Mode");
-      toast({ title: "Slow Signal Mode turned off", description: `Investment #${row.id} maturity restored to ${result.endDate}.` });
-      await load();
-    } catch (error) {
-      toast({ variant: "destructive", title: "Could not turn off Slow Signal Mode", description: error instanceof Error ? error.message : "Please try again." });
-    } finally {
-      setSlowSignalSavingId(null);
-    }
-  };
 
   return (
     <div className="space-y-6 pb-8">
@@ -199,7 +152,7 @@ export default function AdminInvestments() {
               <tr>
                 <th className="text-left p-3">Investor</th><th className="text-left p-3">Plan</th>
                 <th className="text-right p-3">Amount</th><th className="text-left p-3">Started</th>
-                <th className="text-left p-3">Matures</th><th className="text-left p-3">Status</th><th className="text-left p-3">Update maturity date & time</th><th className="text-left p-3">Weak Signal Mode</th>
+                <th className="text-left p-3">Matures</th><th className="text-left p-3">Status</th><th className="text-left p-3">Update maturity date & time</th><th className="text-left p-3">Slow Signal Status</th>
               </tr>
             </thead>
             <tbody>
@@ -226,20 +179,14 @@ export default function AdminInvestments() {
                   </td>
 
                   <td className="p-3">
-                    {row.slowSignalApplied ? (
-                      <div className="space-y-1 min-w-44">
-                        <Badge variant="outline" className={row.slowSignalActive ? "border-amber-500/30 text-amber-300" : "border-white/15 text-muted-foreground"}>{row.slowSignalActive ? `Active +${row.slowSignalDays ?? "?"} days` : `Turned off (+${row.slowSignalDays ?? "?"} days previously)`}</Badge>
-                        <p className="text-xs text-muted-foreground">Original: {row.slowSignalOriginalEndDate ?? "—"}</p>
-                        <p className="text-xs text-muted-foreground">By admin #{row.slowSignalAdminId ?? "—"}</p>
-                        {row.slowSignalActive && row.status === "active" && <Button size="sm" variant="outline" className="mt-1 border-red-500/30 text-red-200" onClick={() => void turnOffSlowSignal(row)} disabled={slowSignalSavingId === row.id}>{slowSignalSavingId === row.id ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : null}Turn off</Button>}
-                      </div>
-                    ) : row.status === "active" ? (
-                      <Button size="sm" variant="outline" className="border-amber-500/30 text-amber-200"
-                        onClick={() => void applySlowSignal(row)} disabled={slowSignalSavingId === row.id}>
-                        {slowSignalSavingId === row.id ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : null}
-                        Apply Slow Signal
-                      </Button>
-                    ) : <span className="text-xs text-muted-foreground">Unavailable</span>}
+                    {row.slowSignalActive ? (
+                      <Badge variant="outline" className="border-amber-500/30 text-amber-300">Active +{row.slowSignalDays ?? "?"} days</Badge>
+                    ) : row.slowSignalApplied ? (
+                      <Badge variant="outline" className="border-white/15 text-muted-foreground">Previously applied</Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Manage from user profile</span>
+                    )}
+                    {row.slowSignalApplied && <p className="mt-1 text-xs text-muted-foreground">Original: {row.slowSignalOriginalEndDate ?? "—"}</p>}
                   </td>
                 </tr>
               ))}
