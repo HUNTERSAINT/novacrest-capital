@@ -8,15 +8,14 @@ const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 
 const RequestUploadUrlBody = z.object({
-  name: z.string(),
-  size: z.number(),
-  contentType: z.string(),
+  name: z.string().min(1).max(255),
+  size: z.number().int().positive(),
+  contentType: z.string().min(1).max(150),
 });
 
 /**
  * POST /storage/uploads/request-url
  * Request a presigned URL for file upload. Requires auth.
- * Client sends JSON metadata — NOT the file. Then uploads directly to the returned presigned URL.
  */
 router.post(
   "/storage/uploads/request-url",
@@ -30,7 +29,15 @@ router.post(
 
     try {
       const { name, size, contentType } = parsed.data;
-      if (parsed.data.size <= 0 || parsed.data.size > 10 * 1024 * 1024) {\n        res.status(400).json({ error: "Receipt must be between 1 byte and 10 MB." });\n        return;\n      }\n      const uploadURL = await objectStorageService.getObjectEntityUploadURL(req.userId);
+      if (size > 10 * 1024 * 1024) {
+        res.status(400).json({ error: "Receipt must not exceed 10 MB." });
+        return;
+      }
+      if (typeof req.userId !== "number") {
+        res.status(401).json({ error: "Unauthorized" });
+        return;
+      }
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL(req.userId);
       const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
 
       res.json({ uploadURL, objectPath, metadata: { name, size, contentType } });
@@ -38,7 +45,7 @@ router.post(
       req.log.error({ err: error }, "Error generating upload URL");
       res.status(500).json({ error: "Failed to generate upload URL" });
     }
-  }
+  },
 );
 
 /**
@@ -70,16 +77,25 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
 
 /**
  * GET /storage/objects/*
- * Serve private uploaded objects. Protected — only the owning user or admin can view.
- * KYC docs are sensitive, so we check auth.
+ * Private uploaded objects are readable only by their owner or an admin.
  */
 router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Response) => {
   try {
     const raw = req.params.path;
     const wildcardPath = Array.isArray(raw) ? raw.join("/") : raw;
+    if (typeof req.userId !== "number") {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const isOwner = wildcardPath.startsWith(`users/${req.userId}/`);
+    const isAdmin = req.userRole === "admin";
+    if (!isOwner && !isAdmin) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
     const objectPath = `/objects/${wildcardPath}`;
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
-
     const response = await objectStorageService.downloadObject(objectFile);
     res.status(response.status);
     response.headers.forEach((value, key) => res.setHeader(key, value));
