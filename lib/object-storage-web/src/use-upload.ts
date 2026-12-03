@@ -61,19 +61,29 @@ export function useUpload(options: UseUploadOptions = {}) {
 
   const uploadToPresignedUrl = useCallback(
     async (file: File, uploadURL: string): Promise<void> => {
-      const response = await fetch(uploadURL, {
-        method: 'PUT',
-        body: file,
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-        },
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', uploadURL, true);
+        xhr.timeout = 120_000;
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) setProgress(10 + Math.round((event.loaded / event.total) * 90));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            setProgress(100);
+            resolve();
+          } else {
+            reject(new Error(`Storage rejected the upload (HTTP ${xhr.status}). Please retry.`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network or storage CORS error during upload. Check your connection and retry.'));
+        xhr.ontimeout = () => reject(new Error('Upload timed out after 2 minutes. Try a smaller file or a more stable connection.'));
+        xhr.onabort = () => reject(new Error('Upload was cancelled.'));
+        xhr.send(file);
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to upload file to storage');
-      }
     },
-    [],
+    [setProgress],
   );
 
   const uploadFile = useCallback(
