@@ -30,7 +30,7 @@ router.post(
 
     try {
       const { name, size, contentType } = parsed.data;
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      if (parsed.data.size <= 0 || parsed.data.size > 10 * 1024 * 1024) {\n        res.status(400).json({ error: "Receipt must be between 1 byte and 10 MB." });\n        return;\n      }\n      const uploadURL = await objectStorageService.getObjectEntityUploadURL(req.userId);
       const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
 
       res.json({ uploadURL, objectPath, metadata: { name, size, contentType } });
