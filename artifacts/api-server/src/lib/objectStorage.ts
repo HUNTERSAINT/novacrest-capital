@@ -103,14 +103,14 @@ export class ObjectStorageService {
   async searchPublicObject(filePath: string): Promise<StoredObject | null> {
     const paths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "")
       .split(",")
-      .map((value) => value.trim().replace(/^\\/+|\\/+$/g, ""))
+      .map((value) => value.trim().replace(/^\/+|\/+$/g, ""))
       .filter(Boolean);
     for (const path of paths) {
       const slash = path.indexOf("/");
       if (slash < 1) continue;
       const bucketName = path.slice(0, slash);
       const prefix = path.slice(slash + 1);
-      const objectName = `${prefix}/${filePath.replace(/^\\/+/, "")}`;
+      const objectName = `${prefix}/${filePath.replace(/^\/+/, "")}`;
       try {
         const url = await signedObjectURL(objectName, "HEAD", 60);
         const response = await fetch(url);
