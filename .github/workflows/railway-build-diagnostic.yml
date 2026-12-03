@@ -1,0 +1,28 @@
+name: Railway build diagnostic
+on:
+  push:
+    branches:
+      - diagnostics/railway-build-check
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.28.0 --activate
+          pnpm --version
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Build frontend
+        run: pnpm --filter @workspace/kingsaint run build
+      - name: Build API
+        run: pnpm --filter @workspace/api-server run build
+      - name: Typecheck workspace
+        run: pnpm run typecheck
