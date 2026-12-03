@@ -122,7 +122,7 @@ export class ObjectStorageService {
     return null;
   }
 
-  async getObjectEntityUploadURL(userId?: string): Promise<string> {
+  async getObjectEntityUploadURL(userId?: string | number): Promise<string> {
     const { bucketName, prefix } = this.privateDir();
     const safeUserId = String(userId || "unassigned").replace(/[^a-zA-Z0-9_-]/g, "");
     const objectName = `${prefix}/users/${safeUserId}/uploads/${randomUUID()}`;
