@@ -1,5 +1,5 @@
 import { Readable } from "stream";
-import { Router, type IRouter, type Request, type Response } from "express";
+import express, { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middlewares/auth.js";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage.js";
@@ -44,6 +44,65 @@ router.post(
     } catch (error) {
       req.log.error({ err: error }, "Error generating upload URL");
       res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  },
+);
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const ALLOWED_UPLOAD_TYPE = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf)$/;
+const readUploadBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
+
+/**
+ * PUT /storage/uploads/direct
+ * Receive the file itself and store it server-side, so the browser never has to
+ * reach the storage bucket (no bucket CORS rules needed). Requires auth.
+ */
+router.put(
+  "/storage/uploads/direct",
+  requireAuth,
+  (req: Request, res: Response, next: NextFunction) => {
+    readUploadBody(req, res, (error?: unknown) => {
+      if ((error as { type?: string } | undefined)?.type === "entity.too.large") {
+        res.status(413).json({ error: "File must not exceed 10 MB." });
+        return;
+      }
+      next(error);
+    });
+  },
+  async (req: Request, res: Response) => {
+    if (typeof req.userId !== "number") {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const contentType = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_UPLOAD_TYPE.test(contentType)) {
+      res.status(415).json({ error: "Only image or PDF files are allowed." });
+      return;
+    }
+    const body: unknown = req.body;
+    if (!Buffer.isBuffer(body) || body.length === 0) {
+      res.status(400).json({ error: "The file is empty." });
+      return;
+    }
+
+    try {
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL(req.userId);
+      const stored = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: new Uint8Array(body),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!stored.ok) {
+        const detail = (await stored.text().catch(() => "")).slice(0, 500);
+        req.log.error({ status: stored.status, detail }, "Storage rejected upload");
+        res.status(502).json({ error: `Storage rejected the upload (HTTP ${stored.status}).` });
+        return;
+      }
+      res.json({ objectPath: objectStorageService.normalizeObjectEntityPath(uploadURL) });
+    } catch (error) {
+      req.log.error({ err: error }, "Error uploading file to storage");
+      res.status(502).json({ error: "Could not reach file storage. Please try again." });
     }
   },
 );

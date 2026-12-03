@@ -15,6 +15,10 @@ self.addEventListener("activate", (e) => {
 });
 
 self.addEventListener("fetch", (e) => {
+  // Leave uploads and cross-origin requests to the browser; intercepting them
+  // stops upload progress from being reported.
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== self.location.origin) return;
+
   // Network-first: always try network, fall back to cache for navigation requests
   if (e.request.mode === "navigate") {
     e.respondWith(

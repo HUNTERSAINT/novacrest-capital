@@ -32,7 +32,7 @@ function ProofUpload({ proofPath, onChange }: { proofPath: string | null; onChan
   const [fileName, setFileName] = useState<string | null>(null);
   const token = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
 
-  const { uploadFile, isUploading, progress } = useUpload({
+  const { uploadFile, isUploading, error, progress } = useUpload({
     requestHeaders: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
@@ -43,6 +43,8 @@ function ProofUpload({ proofPath, onChange }: { proofPath: string | null; onChan
     setFileName(file.name);
     const result = await uploadFile(file);
     if (result) onChange(result.objectPath);
+    // Allow the same file to be picked again after a failed attempt.
+    else if (inputRef.current) inputRef.current.value = "";
   }, [uploadFile, onChange]);
 
   const clear = () => {
@@ -94,6 +96,10 @@ function ProofUpload({ proofPath, onChange }: { proofPath: string | null; onChan
             </div>
           )}
         </div>
+      )}
+
+      {error && !isUploading && (
+        <p role="alert" className="mt-1.5 text-xs text-red-400">{error.message}</p>
       )}
 
       <input ref={inputRef} type="file" accept="image/*,application/pdf" className="hidden"

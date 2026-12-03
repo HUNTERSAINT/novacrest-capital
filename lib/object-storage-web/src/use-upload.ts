@@ -7,7 +7,6 @@ interface UploadMetadata {
 }
 
 interface UploadResponse {
-  uploadURL: string;
   objectPath: string;
   metadata: UploadMetadata;
 }
@@ -15,18 +14,17 @@ interface UploadResponse {
 interface UseUploadOptions {
   /** Base path where object storage routes are mounted (default: "/api/storage") */
   basePath?: string;
-  /** Extra headers to include when requesting the presigned URL (e.g. Authorization) */
+  /** Extra headers to send with the upload (e.g. Authorization) */
   requestHeaders?: Record<string, string>;
   onSuccess?: (response: UploadResponse) => void;
   onError?: (error: Error) => void;
 }
 
 /**
- * React hook for handling file uploads with presigned URLs.
+ * React hook for file uploads.
  *
- * Two-step flow:
- * 1. Request a presigned URL from your backend (sends JSON metadata, NOT the file)
- * 2. Upload the file directly to the presigned URL (goes to GCS)
+ * The file is sent to our own API, which stores it. The browser never talks to
+ * the storage bucket directly.
  */
 export function useUpload(options: UseUploadOptions = {}) {
   const basePath = options.basePath ?? '/api/storage';
@@ -34,56 +32,43 @@ export function useUpload(options: UseUploadOptions = {}) {
   const [error, setError] = useState<Error | null>(null);
   const [progress, setProgress] = useState(0);
 
-  const requestUploadUrl = useCallback(
-    async (file: File): Promise<UploadResponse> => {
-      const response = await fetch(`${basePath}/uploads/request-url`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(options.requestHeaders ?? {}),
-        },
-        body: JSON.stringify({
-          name: file.name,
-          size: file.size,
-          contentType: file.type || 'application/octet-stream',
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Failed to get upload URL');
-      }
-
-      return response.json();
-    },
-    [basePath, options.requestHeaders],
-  );
-
-  const uploadToPresignedUrl = useCallback(
-    async (file: File, uploadURL: string): Promise<void> => {
-      await new Promise<void>((resolve, reject) => {
+  const sendFile = useCallback(
+    (file: File): Promise<UploadResponse> =>
+      new Promise((resolve, reject) => {
+        const contentType = file.type || 'application/octet-stream';
         const xhr = new XMLHttpRequest();
-        xhr.open('PUT', uploadURL, true);
+        xhr.open('PUT', `${basePath}/uploads/direct`, true);
         xhr.timeout = 120_000;
-        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        for (const [key, value] of Object.entries(options.requestHeaders ?? {})) {
+          xhr.setRequestHeader(key, value);
+        }
+        xhr.setRequestHeader('Content-Type', contentType);
         xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) setProgress(10 + Math.round((event.loaded / event.total) * 90));
+          // Hold at 95% until the server confirms the file is stored.
+          if (event.lengthComputable) setProgress(Math.round((event.loaded / event.total) * 95));
         };
         xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            setProgress(100);
-            resolve();
+          let data: { objectPath?: string; error?: string } = {};
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch {
+            // Non-JSON response; handled below.
+          }
+          if (xhr.status >= 200 && xhr.status < 300 && data.objectPath) {
+            resolve({
+              objectPath: data.objectPath,
+              metadata: { name: file.name, size: file.size, contentType },
+            });
           } else {
-            reject(new Error(`Storage rejected the upload (HTTP ${xhr.status}). Please retry.`));
+            reject(new Error(data.error || `Upload failed (HTTP ${xhr.status}). Please retry.`));
           }
         };
-        xhr.onerror = () => reject(new Error('Network or storage CORS error during upload. Check your connection and retry.'));
+        xhr.onerror = () => reject(new Error('Network error during upload. Check your connection and retry.'));
         xhr.ontimeout = () => reject(new Error('Upload timed out after 2 minutes. Try a smaller file or a more stable connection.'));
         xhr.onabort = () => reject(new Error('Upload was cancelled.'));
         xhr.send(file);
-      });
-    },
-    [setProgress],
+      }),
+    [basePath, options.requestHeaders],
   );
 
   const uploadFile = useCallback(
@@ -93,10 +78,7 @@ export function useUpload(options: UseUploadOptions = {}) {
       setProgress(0);
 
       try {
-        setProgress(10);
-        const uploadResponse = await requestUploadUrl(file);
-        setProgress(30);
-        await uploadToPresignedUrl(file, uploadResponse.uploadURL);
+        const uploadResponse = await sendFile(file);
         setProgress(100);
         options.onSuccess?.(uploadResponse);
         return uploadResponse;
@@ -109,7 +91,7 @@ export function useUpload(options: UseUploadOptions = {}) {
         setIsUploading(false);
       }
     },
-    [requestUploadUrl, uploadToPresignedUrl, options],
+    [sendFile, options],
   );
 
   return { uploadFile, isUploading, error, progress };
