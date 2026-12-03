@@ -100,6 +100,28 @@ export class ObjectStorageService {
     return { bucketName: raw.slice(0, slash), prefix: raw.slice(slash + 1) };
   }
 
+  async searchPublicObject(filePath: string): Promise<StoredObject | null> {
+    const paths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "")
+      .split(",")
+      .map((value) => value.trim().replace(/^\\/+|\\/+$/g, ""))
+      .filter(Boolean);
+    for (const path of paths) {
+      const slash = path.indexOf("/");
+      if (slash < 1) continue;
+      const bucketName = path.slice(0, slash);
+      const prefix = path.slice(slash + 1);
+      const objectName = `${prefix}/${filePath.replace(/^\\/+/, "")}`;
+      try {
+        const url = await signedObjectURL(objectName, "HEAD", 60);
+        const response = await fetch(url);
+        if (response.ok) return { bucketName, objectName };
+      } catch {
+        // Try the next configured public-object search path.
+      }
+    }
+    return null;
+  }
+
   async getObjectEntityUploadURL(userId?: string): Promise<string> {
     const { bucketName, prefix } = this.privateDir();
     const safeUserId = String(userId || "unassigned").replace(/[^a-zA-Z0-9_-]/g, "");
