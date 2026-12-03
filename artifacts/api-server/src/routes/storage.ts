@@ -2,7 +2,7 @@ import { Readable } from "stream";
 import express, { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middlewares/auth.js";
-import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage.js";
+import { ObjectNotFoundError, ObjectStorageService, StorageReadError } from "../lib/objectStorage.js";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
@@ -164,7 +164,13 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
       res.end();
     }
   } catch (error) {
+    if (error instanceof StorageReadError) {
+      req.log.error({ status: error.status, path: req.params.path }, "Storage refused to read object");
+      res.status(502).json({ error: `Storage refused to read the file (HTTP ${error.status}).` });
+      return;
+    }
     if (error instanceof ObjectNotFoundError) {
+      req.log.warn({ path: req.params.path }, "Object missing from storage");
       res.status(404).json({ error: "Object not found" });
       return;
     }

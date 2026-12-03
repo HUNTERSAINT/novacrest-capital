@@ -28,7 +28,8 @@ export function ReceiptViewer({ objectPath }: { objectPath: string }) {
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(res.status === 404 ? "Receipt file not found in storage." : `Could not load receipt (HTTP ${res.status}).`);
+          const body: { error?: string } = await res.json().catch(() => ({}));
+          throw new Error(res.status === 404 ? "Receipt file not found in storage." : body.error || `Could not load receipt (HTTP ${res.status}).`);
         }
         const blob = await res.blob();
         if (!VIEWABLE.test(blob.type)) throw new Error("This file is not an image or PDF, so it was not opened.");

@@ -9,6 +9,13 @@ export class ObjectNotFoundError extends Error {
   }
 }
 
+export class StorageReadError extends Error {
+  constructor(public readonly status: number) {
+    super(`Storage HEAD request failed: ${status}`);
+    this.name = "StorageReadError";
+  }
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Storage configuration missing: ${name}`);
@@ -151,8 +158,8 @@ export class ObjectStorageService {
     const objectName = `${prefix}/${relativePath}`;
     const url = await signedObjectURL(objectName, "HEAD", 60);
     const response = await fetch(url);
-    if (response.status === 404 || response.status === 403) throw new ObjectNotFoundError();
-    if (!response.ok) throw new Error(`Storage HEAD request failed: ${response.status}`);
+    if (response.status === 404) throw new ObjectNotFoundError();
+    if (!response.ok) throw new StorageReadError(response.status);
     return { bucketName, objectName };
   }
 
