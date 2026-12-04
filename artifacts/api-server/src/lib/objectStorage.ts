@@ -10,8 +10,11 @@ export class ObjectNotFoundError extends Error {
 }
 
 export class StorageReadError extends Error {
-  constructor(public readonly status: number) {
-    super(`Storage HEAD request failed: ${status}`);
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+  ) {
+    super(`Storage read failed: ${status} ${code}`);
     this.name = "StorageReadError";
   }
 }
@@ -155,19 +158,20 @@ export class ObjectStorageService {
     const { bucketName, prefix } = this.privateDir();
     const relativePath = objectPath.slice("/objects/".length);
     if (!relativePath || relativePath.includes("..")) throw new ObjectNotFoundError();
-    const objectName = `${prefix}/${relativePath}`;
-    const url = await signedObjectURL(objectName, "HEAD", 60);
-    const response = await fetch(url);
-    if (response.status === 404) throw new ObjectNotFoundError();
-    if (!response.ok) throw new StorageReadError(response.status);
-    return { bucketName, objectName };
+    // No separate HEAD check: downloadObject's GET reports missing or refused files.
+    return { bucketName, objectName: `${prefix}/${relativePath}` };
   }
 
   async downloadObject(file: StoredObject, cacheTtlSec = 300): Promise<Response> {
     const url = await signedObjectURL(file.objectName, "GET", 300);
     const stored = await fetch(url);
     if (stored.status === 404) throw new ObjectNotFoundError();
-    if (!stored.ok) throw new Error(`Storage download failed: ${stored.status}`);
+    if (!stored.ok) {
+      // S3 errors carry the reason in an XML <Code> element, e.g. AccessDenied.
+      const body = await stored.text().catch(() => "");
+      const code = /<Code>([A-Za-z0-9]+)<\/Code>/.exec(body)?.[1] ?? "Unknown";
+      throw new StorageReadError(stored.status, code);
+    }
     const headers = new Headers();
     headers.set("Content-Type", stored.headers.get("content-type") || "application/octet-stream");
     headers.set("Cache-Control", `private, max-age=${cacheTtlSec}`);

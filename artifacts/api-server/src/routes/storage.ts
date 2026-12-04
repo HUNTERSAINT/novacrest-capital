@@ -165,8 +165,8 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
     }
   } catch (error) {
     if (error instanceof StorageReadError) {
-      req.log.error({ status: error.status, path: req.params.path }, "Storage refused to read object");
-      res.status(502).json({ error: `Storage refused to read the file (HTTP ${error.status}).` });
+      req.log.error({ status: error.status, code: error.code, path: req.params.path }, `Storage refused to read object: ${error.status} ${error.code}`);
+      res.status(502).json({ error: `Storage refused to read the file (HTTP ${error.status}, ${error.code}).` });
       return;
     }
     if (error instanceof ObjectNotFoundError) {
