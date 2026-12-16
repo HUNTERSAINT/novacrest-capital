@@ -13,13 +13,13 @@ async function fetchMessages(): Promise<{ sessionId: number; messages: ChatMessa
   return customFetch(`${BASE}/api/chat/messages`);
 }
 
-type ChatAttachment = { objectPath: string; name: string; size: number; contentType: string };
+type ChatAttachment = { objectPath: string; name: string; size: number; contentType: string; previewUrl?: string };
 
 async function postMessage(message: string, attachments: ChatAttachment[]): Promise<{ message: ChatMessage }> {
   return customFetch(`${BASE}/api/chat/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, attachments }),
+    body: JSON.stringify({ message, attachments: attachments.map(({ previewUrl, ...attachment }) => attachment) }),
   });
 }
 
@@ -164,11 +164,11 @@ export function LiveChat() {
                 const files = Array.from(e.target.files ?? []).slice(0, 5 - attachments.length);
                 for (const file of files) {
                   const uploaded = await uploadFile(file);
-                  if (uploaded) setAttachments(items => [...items, { ...uploaded.metadata, objectPath: uploaded.objectPath }]);
+                  if (uploaded) setAttachments(items => [...items, { ...uploaded.metadata, objectPath: uploaded.objectPath, previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined }]);
                 }
                 e.target.value = "";
               }} />
-              {attachments.map((file, index) => <button key={file.objectPath} onClick={() => setAttachments(items => items.filter((_, i) => i !== index))} className="text-left text-[10px] text-white/70">{file.name} ×</button>)}
+              {attachments.map((file, index) => <div key={file.objectPath} className="flex items-center gap-2 text-[10px] text-white/70">{file.previewUrl && <img src={file.previewUrl} alt={file.name} className="w-10 h-10 rounded object-cover" />}<span className="truncate max-w-40">{file.name}</span><button onClick={() => setAttachments(items => items.filter((_, i) => i !== index))}>×</button></div>)}
               {(isUploading || uploadError) && <p className="text-[10px] text-muted-foreground">{uploadError?.message ?? "Uploading… " + progress + "%"}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploading || attachments.length >= 5} aria-label="Attach photos or files" className="w-8 h-8 border border-white/10 rounded-sm flex items-center justify-center text-white/70 disabled:opacity-40"><Paperclip className="w-3.5 h-3.5" /></button>
