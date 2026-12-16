@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
 import type { ChatMessage } from "@workspace/api-client-react";
 import { MessageCircle, X, Send, Minimize2, Paperclip, FileText } from "lucide-react";
-import { useUpload } from "@workspace/object-storage-web";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/components/auth-provider";
 
@@ -24,14 +23,30 @@ async function postMessage(message: string, attachments: ChatAttachment[]): Prom
 }
 
 export function LiveChat() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { uploadFile, isUploading, progress, error: uploadError } = useUpload({ basePath: "/api/storage" });
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Match customFetch authentication; the generic storage hook omitted the bearer token.
+  const uploadChatFile = async (file: File) => {
+    if (!token) throw new Error("Your session has expired. Please sign in again.");
+    const contentType = file.type || "application/octet-stream";
+    const response = await fetch("/api/storage/uploads/direct", {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + token, "Content-Type": contentType },
+      body: file,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "File upload failed.");
+    return { objectPath: result.objectPath as string, metadata: { name: file.name, size: file.size, contentType } };
+  };
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Poll for messages every 2s when chat is open
@@ -162,14 +177,20 @@ export function LiveChat() {
             <div className="border-t border-white/5 p-3 flex flex-col gap-2 shrink-0">
               <input ref={fileInputRef} type="file" accept="image/*,.pdf,.doc,.docx,.txt" multiple className="hidden" onChange={async e => {
                 const files = Array.from(e.target.files ?? []).slice(0, 5 - attachments.length);
-                for (const file of files) {
-                  const uploaded = await uploadFile(file);
-                  if (uploaded) setAttachments(items => [...items, { ...uploaded.metadata, objectPath: uploaded.objectPath, previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined }]);
-                }
-                e.target.value = "";
+                setIsUploading(true); setUploadError(null); setUploadProgress(0);
+                try {
+                  for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const uploaded = await uploadChatFile(file);
+                    setAttachments(items => [...items, { ...uploaded.metadata, objectPath: uploaded.objectPath, previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined }]);
+                    setUploadProgress(Math.round(((i + 1) / files.length) * 100));
+                  }
+                } catch (error) {
+                  setUploadError(error instanceof Error ? error.message : "File upload failed.");
+                } finally { setIsUploading(false); e.target.value = ""; }
               }} />
               {attachments.map((file, index) => <div key={file.objectPath} className="flex items-center gap-2 text-[10px] text-white/70">{file.previewUrl && <img src={file.previewUrl} alt={file.name} className="w-10 h-10 rounded object-cover" />}<span className="truncate max-w-40">{file.name}</span><button onClick={() => setAttachments(items => items.filter((_, i) => i !== index))}>×</button></div>)}
-              {(isUploading || uploadError) && <p className="text-[10px] text-muted-foreground">{uploadError?.message ?? "Uploading… " + progress + "%"}</p>}
+              {(isUploading || uploadError) && <p className="text-[10px] text-muted-foreground">{uploadError ?? "Uploading… " + uploadProgress + "%"}</p>}
               <div className="flex items-end gap-2">
                 <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploading || attachments.length >= 5} aria-label="Attach photos or files" className="w-8 h-8 border border-white/10 rounded-sm flex items-center justify-center text-white/70 disabled:opacity-40"><Paperclip className="w-3.5 h-3.5" /></button>
                 <textarea
