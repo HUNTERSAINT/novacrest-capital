@@ -152,12 +152,12 @@ export function LiveChat() {
 
             {/* Input */}
             <div className="border-t border-white/5 p-3 flex items-center gap-2 shrink-0">
-              <input
+              <textarea
                 value={input}
+                rows={1}
                 onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") sendMessage(); }}
                 placeholder="Type a message…"
-                className="flex-1 bg-background/50 border border-white/10 rounded-sm px-3 py-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
+                className="flex-1 min-h-8 max-h-24 resize-y bg-background/50 border border-white/10 rounded-sm px-3 py-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
               />
               <button
                 onClick={sendMessage}
