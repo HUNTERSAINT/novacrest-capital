@@ -277,6 +277,7 @@ function ChatPanel({
                 onKeyDown={handleKey}
                 placeholder="Type a reply… (Ctrl+Enter to send)"
                 rows={1}
+                enterKeyHint="enter"
                 className="w-full bg-transparent px-4 py-2.5 text-sm text-white placeholder:text-muted-foreground focus:outline-none resize-none leading-relaxed"
                 style={{ height: "40px", maxHeight: "120px" }}
               />
