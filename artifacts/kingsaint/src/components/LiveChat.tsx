@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
 import type { ChatMessage } from "@workspace/api-client-react";
-import { MessageCircle, X, Send, Minimize2 } from "lucide-react";
+import { MessageCircle, X, Send, Minimize2, Paperclip, FileText } from "lucide-react";
+import { useUpload } from "@workspace/object-storage-web";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/components/auth-provider";
 
@@ -12,11 +13,13 @@ async function fetchMessages(): Promise<{ sessionId: number; messages: ChatMessa
   return customFetch(`${BASE}/api/chat/messages`);
 }
 
-async function postMessage(message: string): Promise<{ message: ChatMessage }> {
+type ChatAttachment = { objectPath: string; name: string; size: number; contentType: string };
+
+async function postMessage(message: string, attachments: ChatAttachment[]): Promise<{ message: ChatMessage }> {
   return customFetch(`${BASE}/api/chat/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, attachments }),
   });
 }
 
@@ -26,6 +29,9 @@ export function LiveChat() {
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { uploadFile, isUploading, progress, error: uploadError } = useUpload({ basePath: "/api/storage" });
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Poll for messages every 2s when chat is open
@@ -39,10 +45,11 @@ export function LiveChat() {
   const messages = data?.messages ?? [];
 
   const sendMutation = useMutation({
-    mutationFn: postMessage,
+    mutationFn: ({ message, attachments }: { message: string; attachments: ChatAttachment[] }) => postMessage(message, attachments),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["chat-messages"] });
       setInput("");
+      setAttachments([]);
     },
   });
 
@@ -57,8 +64,8 @@ export function LiveChat() {
 
   const sendMessage = () => {
     const text = input.trim();
-    if (!text || sendMutation.isPending) return;
-    sendMutation.mutate(text);
+    if ((!text && attachments.length === 0) || sendMutation.isPending || isUploading) return;
+    sendMutation.mutate({ message: text, attachments });
   };
 
   const fmt = (d: string) =>
@@ -126,7 +133,8 @@ export function LiveChat() {
                         ? "bg-primary text-background"
                         : "bg-white/5 border border-white/10 text-white"
                     }`}>
-                      <p className="text-xs leading-relaxed">{msg.message}</p>
+                      {msg.message && <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>}
+                      {((msg as ChatMessage & { attachments?: ChatAttachment[] }).attachments ?? []).map((file, index) => <a key={String(msg.id) + "-" + index} href={"/api/storage" + file.objectPath} target="_blank" rel="noreferrer" className="mt-2 flex flex-col gap-1 text-xs underline break-all">{file.contentType.startsWith("image/") ? <img src={"/api/storage" + file.objectPath} alt={file.name} className="max-w-full max-h-36 rounded object-contain" /> : <span className="flex items-center gap-1"><FileText className="w-4 h-4" />{file.name}</span>}</a>)}
                       <p className={`text-[10px] mt-1 ${isUser ? "text-background/60 text-right" : "text-muted-foreground"}`}>
                         {fmt(msg.createdAt)}
                       </p>
@@ -151,21 +159,34 @@ export function LiveChat() {
             </div>
 
             {/* Input */}
-            <div className="border-t border-white/5 p-3 flex items-center gap-2 shrink-0">
-              <textarea
-                value={input}
-                rows={1}
-                onChange={e => setInput(e.target.value)}
-                placeholder="Type a message…"
-                className="flex-1 min-h-8 max-h-24 resize-y bg-background/50 border border-white/10 rounded-sm px-3 py-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
-              />
-              <button
-                onClick={sendMessage}
-                disabled={!input.trim() || sendMutation.isPending}
+            <div className="border-t border-white/5 p-3 flex flex-col gap-2 shrink-0">
+              <input ref={fileInputRef} type="file" accept="image/*,.pdf,.doc,.docx,.txt" multiple className="hidden" onChange={async e => {
+                const files = Array.from(e.target.files ?? []).slice(0, 5 - attachments.length);
+                for (const file of files) {
+                  const uploaded = await uploadFile(file);
+                  if (uploaded) setAttachments(items => [...items, { ...uploaded.metadata, objectPath: uploaded.objectPath }]);
+                }
+                e.target.value = "";
+              }} />
+              {attachments.map((file, index) => <button key={file.objectPath} onClick={() => setAttachments(items => items.filter((_, i) => i !== index))} className="text-left text-[10px] text-white/70">{file.name} ×</button>)}
+              {(isUploading || uploadError) && <p className="text-[10px] text-muted-foreground">{uploadError?.message ?? "Uploading… " + progress + "%"}</p>}
+              <div className="flex items-end gap-2">
+                <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploading || attachments.length >= 5} aria-label="Attach photos or files" className="w-8 h-8 border border-white/10 rounded-sm flex items-center justify-center text-white/70 disabled:opacity-40"><Paperclip className="w-3.5 h-3.5" /></button>
+                <textarea
+                  value={input}
+                  rows={1}
+                  onChange={e => setInput(e.target.value)}
+                  placeholder="Type a message…"
+                  className="flex-1 min-h-8 max-h-24 resize-y bg-background/50 border border-white/10 rounded-sm px-3 py-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
+                />
+                <button
+                  onClick={sendMessage}
+                  disabled={(!input.trim() && attachments.length === 0) || sendMutation.isPending || isUploading}
                 className="w-8 h-8 bg-primary rounded-sm flex items-center justify-center hover:bg-primary/90 transition-colors disabled:opacity-40 shrink-0"
               >
                 <Send className="w-3.5 h-3.5 text-background" />
-              </button>
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
