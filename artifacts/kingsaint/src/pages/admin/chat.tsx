@@ -10,6 +10,7 @@ import {
   User, Circle, AlertCircle, FileText,
 } from "lucide-react";
 import { format, isToday, isYesterday } from "date-fns";
+import { ChatAttachmentPreview, type ChatAttachmentFile } from "@/components/ChatAttachmentPreview";
 
 // ── API helpers ───────────────────────────────────────────────────────────────
 async function fetchSessions() {
@@ -116,7 +117,7 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
           : "bg-white/8 text-white border border-white/10 rounded-bl-sm"
       }`}>
         {msg.message && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>}
-        {((msg as ChatMessage & { attachments?: { objectPath: string; name: string; contentType: string }[] }).attachments ?? []).map((file, index) => <a key={String(msg.id) + "-" + index} href={"/api/storage" + file.objectPath} target="_blank" rel="noreferrer" className="mt-2 flex flex-col gap-1 text-xs underline break-all">{file.contentType.startsWith("image/") ? <img src={"/api/storage" + file.objectPath} alt={file.name} className="max-w-full max-h-48 rounded object-contain" /> : <span className="flex items-center gap-1"><FileText className="w-4 h-4" />{file.name}</span>}</a>)}
+        {((msg as ChatMessage & { attachments?: ChatAttachmentFile[] }).attachments ?? []).map((file, index) => <ChatAttachmentPreview key={String(msg.id) + "-" + index} file={file} />)}
         <div className={`flex items-center gap-1 mt-1 ${isAdmin ? "justify-end" : "justify-start"}`}>
           <span className={`text-[10px] ${isAdmin ? "text-background/60" : "text-muted-foreground"}`}>
             {fmtTime(msg.createdAt)}
