@@ -175,6 +175,7 @@ export function LiveChat() {
                 <textarea
                   value={input}
                   rows={1}
+                  enterKeyHint="enter"
                   onChange={e => setInput(e.target.value)}
                   placeholder="Type a message…"
                   className="flex-1 min-h-8 max-h-24 resize-y bg-background/50 border border-white/10 rounded-sm px-3 py-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors"
