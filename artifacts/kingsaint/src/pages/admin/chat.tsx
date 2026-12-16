@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageCircle, Send, X, CheckCheck, ChevronLeft,
-  User, Circle, AlertCircle,
+  User, Circle, AlertCircle, FileText,
 } from "lucide-react";
 import { format, isToday, isYesterday } from "date-fns";
 
@@ -115,7 +115,8 @@ function MessageBubble({ msg }: { msg: ChatMessage }) {
           ? "bg-primary text-background rounded-br-sm"
           : "bg-white/8 text-white border border-white/10 rounded-bl-sm"
       }`}>
-        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>
+        {msg.message && <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>}
+        {((msg as ChatMessage & { attachments?: { objectPath: string; name: string; contentType: string }[] }).attachments ?? []).map((file, index) => <a key={String(msg.id) + "-" + index} href={"/api/storage" + file.objectPath} target="_blank" rel="noreferrer" className="mt-2 flex flex-col gap-1 text-xs underline break-all">{file.contentType.startsWith("image/") ? <img src={"/api/storage" + file.objectPath} alt={file.name} className="max-w-full max-h-48 rounded object-contain" /> : <span className="flex items-center gap-1"><FileText className="w-4 h-4" />{file.name}</span>}</a>)}
         <div className={`flex items-center gap-1 mt-1 ${isAdmin ? "justify-end" : "justify-start"}`}>
           <span className={`text-[10px] ${isAdmin ? "text-background/60" : "text-muted-foreground"}`}>
             {fmtTime(msg.createdAt)}
@@ -168,7 +169,7 @@ function ChatPanel({
   }, [input, isClosed, isSending, onSend]);
 
   const handleKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       handleSend();
     }
@@ -274,7 +275,7 @@ function ChatPanel({
                 value={input}
                 onChange={e => { setInput(e.target.value); autoResize(e.target); }}
                 onKeyDown={handleKey}
-                placeholder="Type a reply… (Enter to send, Shift+Enter for newline)"
+                placeholder="Type a reply… (Ctrl+Enter to send)"
                 rows={1}
                 className="w-full bg-transparent px-4 py-2.5 text-sm text-white placeholder:text-muted-foreground focus:outline-none resize-none leading-relaxed"
                 style={{ height: "40px", maxHeight: "120px" }}
