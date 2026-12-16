@@ -1,6 +1,8 @@
 import { Readable } from "stream";
 import express, { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { db, chatMessagesTable, chatSessionsTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/auth.js";
 import { ObjectNotFoundError, ObjectStorageService, StorageReadError } from "../lib/objectStorage.js";
 
@@ -49,7 +51,7 @@ router.post(
 );
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const ALLOWED_UPLOAD_TYPE = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf)$/;
+const ALLOWED_UPLOAD_TYPE = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|application\/msword|text\/plain)$/;
 const readUploadBody = express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
 
 /**
@@ -76,7 +78,7 @@ router.put(
     }
     const contentType = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
     if (!ALLOWED_UPLOAD_TYPE.test(contentType)) {
-      res.status(415).json({ error: "Only image or PDF files are allowed." });
+      res.status(415).json({ error: "Only images, PDF, DOC/DOCX, and TXT files are allowed." });
       return;
     }
     const body: unknown = req.body;
@@ -146,14 +148,23 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
+    const objectPath = `/objects/${wildcardPath}`;
     const isOwner = wildcardPath.startsWith(`users/${req.userId}/`);
     const isAdmin = req.userRole === "admin";
+    let isChatParticipant = false;
     if (!isOwner && !isAdmin) {
+      const chatMessages = await db.select({ attachments: chatMessagesTable.attachments })
+        .from(chatMessagesTable)
+        .innerJoin(chatSessionsTable, eq(chatMessagesTable.sessionId, chatSessionsTable.id))
+        .where(eq(chatSessionsTable.userId, req.userId));
+      isChatParticipant = chatMessages.some(row =>
+        (row.attachments ?? []).some(attachment => attachment.objectPath === objectPath)
+      );
+    }
+    if (!isOwner && !isAdmin && !isChatParticipant) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-
-    const objectPath = `/objects/${wildcardPath}`;
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
     const response = await objectStorageService.downloadObject(objectFile);
     res.status(response.status);
