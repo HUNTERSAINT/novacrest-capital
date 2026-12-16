@@ -5,6 +5,7 @@ import type { ChatMessage } from "@workspace/api-client-react";
 import { MessageCircle, X, Send, Minimize2, Paperclip, FileText } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/components/auth-provider";
+import { ChatAttachmentPreview, type ChatAttachmentFile } from "@/components/ChatAttachmentPreview";
 
 const BASE = "";
 
@@ -149,7 +150,7 @@ export function LiveChat() {
                         : "bg-white/5 border border-white/10 text-white"
                     }`}>
                       {msg.message && <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>}
-                      {((msg as ChatMessage & { attachments?: ChatAttachment[] }).attachments ?? []).map((file, index) => <a key={String(msg.id) + "-" + index} href={"/api/storage" + file.objectPath} target="_blank" rel="noreferrer" className="mt-2 flex flex-col gap-1 text-xs underline break-all">{file.contentType.startsWith("image/") ? <img src={"/api/storage" + file.objectPath} alt={file.name} className="max-w-full max-h-36 rounded object-contain" /> : <span className="flex items-center gap-1"><FileText className="w-4 h-4" />{file.name}</span>}</a>)}
+                      {((msg as ChatMessage & { attachments?: ChatAttachmentFile[] }).attachments ?? []).map((file, index) => <ChatAttachmentPreview key={String(msg.id) + "-" + index} file={file} />)}
                       <p className={`text-[10px] mt-1 ${isUser ? "text-background/60 text-right" : "text-muted-foreground"}`}>
                         {fmt(msg.createdAt)}
                       </p>
