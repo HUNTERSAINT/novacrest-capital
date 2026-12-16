@@ -11,6 +11,7 @@ export interface AppNotification {
   type: string;
   title: string;
   message: string;
+  attachments?: { objectPath: string; name: string; size: number; contentType: string }[];
   isRead: boolean;
   createdAt: string;
 }
