@@ -4,6 +4,7 @@ import { eq, desc, and, asc } from "drizzle-orm";
 import { requireAuth, requireAdmin } from "../middlewares/auth.js";
 import { z } from "zod";
 import { notifyAdmins, sendAdminPushNotifications } from "../lib/notifications.js";
+import type { ChatAttachment } from "@workspace/db";
 
 const router = Router();
 
@@ -53,7 +54,21 @@ router.get("/chat/messages", requireAuth, async (req, res): Promise<void> => {
 
 /** POST /chat/messages — user sends a message */
 router.post("/chat/messages", requireAuth, async (req, res): Promise<void> => {
-  const { message } = z.object({ message: z.string().min(1).max(2000) }).parse(req.body);
+  const parsed = z.object({
+    message: z.string().max(2000).optional().default(""),
+    attachments: z.array(z.object({
+      objectPath: z.string().startsWith(`/objects/users/${req.userId}/uploads/`),
+      name: z.string().min(1).max(255),
+      size: z.number().int().positive().max(10 * 1024 * 1024),
+      contentType: z.string().min(1).max(150),
+    })).max(5).optional().default([]),
+  }).parse(req.body);
+  const message = parsed.message.trim();
+  const attachments = parsed.attachments as ChatAttachment[];
+  if (!message && attachments.length === 0) {
+    res.status(400).json({ error: "Write a message or attach a file." });
+    return;
+  }
   const session = await getOrCreateSession(req.userId!);
 
   const [msg] = await db.insert(chatMessagesTable).values({
@@ -61,6 +76,7 @@ router.post("/chat/messages", requireAuth, async (req, res): Promise<void> => {
     senderId: req.userId!,
     senderRole: "user",
     message,
+    attachments,
   }).returning();
 
   // Update session lastMessageAt
@@ -70,7 +86,7 @@ router.post("/chat/messages", requireAuth, async (req, res): Promise<void> => {
 
   // Notify all admins of the new message (fire-and-forget)
   const [sender] = await db.select({ fullName: usersTable.fullName }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
-  const chatBody = `${sender?.fullName ?? "A member"} sent a message: "${message.slice(0, 80)}${message.length > 80 ? "…" : ""}"`;
+  const chatBody = `${sender?.fullName ?? "A member"} sent a message: "${message.slice(0, 80)}${message.length > 80 ? "…" : ""}"${attachments.length ? ` (${attachments.length} attachment${attachments.length === 1 ? "" : "s"})` : ""}`;
   notifyAdmins({
     type: "admin_chat_message",
     title: "New Chat Message",
@@ -138,9 +154,17 @@ router.post("/admin/chat/sessions/:id/reply", requireAdmin, async (req, res): Pr
     res.status(400).json({ error: "Invalid chat session." });
     return;
   }
-  const parsed = z.object({ message: z.string().trim().min(1).max(2000) }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Reply must contain between 1 and 2000 characters." });
+  const parsed = z.object({
+    message: z.string().max(2000).optional().default(""),
+    attachments: z.array(z.object({
+      objectPath: z.string().startsWith(`/objects/users/${req.userId}/uploads/`),
+      name: z.string().min(1).max(255),
+      size: z.number().int().positive().max(10 * 1024 * 1024),
+      contentType: z.string().min(1).max(150),
+    })).max(5).optional().default([]),
+  }).safeParse(req.body);
+  if (!parsed.success || (!parsed.data.message.trim() && parsed.data.attachments.length === 0)) {
+    res.status(400).json({ error: "Reply must contain text or an attachment." });
     return;
   }
 
@@ -159,12 +183,14 @@ router.post("/admin/chat/sessions/:id/reply", requireAdmin, async (req, res): Pr
     return;
   }
 
-  const message = parsed.data.message;
+  const message = parsed.data.message.trim();
+  const attachments = parsed.data.attachments as ChatAttachment[];
   const [msg] = await db.insert(chatMessagesTable).values({
     sessionId,
     senderId: req.userId!,
     senderRole: "admin",
     message,
+    attachments,
   }).returning();
 
   await db.update(chatSessionsTable)
