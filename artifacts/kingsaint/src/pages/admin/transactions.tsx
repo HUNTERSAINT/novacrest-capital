@@ -88,7 +88,14 @@ export default function AdminTransactions() {
                     <p className="text-xs text-muted-foreground">
                       {tx.userFullName ?? "Unknown"} · {tx.userEmail ?? ""}
                     </p>
-                    {tx.notes && <p className="text-xs text-muted-foreground mt-0.5 italic">{tx.notes}</p>}
+                    <p className="text-xs text-white/75 mt-1">Asset / network: <span className="font-semibold text-white">{tx.cryptoType || "Not specified"}</span></p>
+                    {tx.walletAddress && tx.walletAddress !== "DEMO_BANK_ONLY" && (
+                      <div className="mt-2 rounded-sm border border-white/10 bg-black/20 p-2">
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">{tx.type === "withdrawal" ? "Customer withdrawal destination" : "Deposit wallet used"}</p>
+                        <p className="font-mono text-xs text-white break-all select-all">{tx.walletAddress}</p>
+                      </div>
+                    )}
+                    {tx.notes && <p className="text-xs text-muted-foreground mt-1 italic">{tx.notes}</p>}
                     {tx.type === "deposit" && tx.proofUrl && <ReceiptViewer objectPath={tx.proofUrl} />}
                     {tx.type === "deposit" && !tx.proofUrl && tx.walletAddress !== "DEMO_BANK_ONLY" && <p className="text-xs text-red-400 mt-2 font-semibold">Missing payment proof — do not approve</p>}
                     <p className="text-xs text-muted-foreground mt-1">{format(new Date(tx.createdAt), "MMM d, yyyy · h:mm a")}</p>
