@@ -161,7 +161,7 @@ export default function Deposit() {
         amount: values.amount,
         cryptoType: selectedWallet.cryptoType as any,
         walletAddress: selectedWallet.address,
-        notes: values.notes || `${selectedWallet.cryptoType} deposit via ${selectedWallet.network || "network"}`,
+        notes: `Selected asset: ${selectedWallet.cryptoType} | Network: ${selectedWallet.network || "Not specified"}${values.notes?.trim() ? ` | Customer note: ${values.notes.trim()}` : ""}`,
         proofUrl: proofPath ?? undefined,
       } as any,
     });
